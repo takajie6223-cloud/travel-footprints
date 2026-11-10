@@ -78,6 +78,14 @@ const Store = (() => {
     let added = 0, updated = 0;
     for (const item of list) {
       if (!item || !item.name || !item.district) continue;
+      // 过滤 photo URL 白名单，仅允许 http: 和 https:，阻断 javascript: XSS
+      if (Array.isArray(item.photos)) {
+        item.photos = item.photos.filter(u => {
+          if (typeof u !== 'string') return false;
+          const s = u.trim().toLowerCase();
+          return s.startsWith('http://') || s.startsWith('https://');
+        });
+      }
       if (map.has(item.id)) { Object.assign(map.get(item.id), item); updated++; }
       else { records.push(item); map.set(item.id, item); added++; }
     }
@@ -110,9 +118,15 @@ const Store = (() => {
       byAd.set(ad, c);
     };
     for (const r of records) {
-      bump(r.province && r.province.adcode, r.type);
-      bump(r.city && r.city.adcode, r.type);
-      bump(r.district && r.district.adcode, r.type);
+      // 去重 adcode，避免无下级行政区划（如台湾 710000）导致 province 与 district 相同 adcode 重复计数
+      const ads = new Set([
+        r.province && r.province.adcode,
+        r.city && r.city.adcode,
+        r.district && r.district.adcode,
+      ].filter(Boolean));
+      for (const ad of ads) {
+        bump(ad, r.type);
+      }
     }
     return byAd;
   }
@@ -123,7 +137,9 @@ const Store = (() => {
     const byType = { scenic: 0, hotel: 0, restaurant: 0 };
     for (const r of records) {
       if (r.province) ps.add(r.province.adcode);
-      if (r.district) ds.add(r.district.adcode);
+      if (r.district && (!r.province || r.district.adcode !== r.province.adcode)) {
+        ds.add(r.district.adcode);
+      }
       byType[r.type] = (byType[r.type] || 0) + 1;
     }
     return { provinces: ps.size, districts: ds.size, total: records.length, byType };

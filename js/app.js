@@ -155,8 +155,11 @@ async function showCountyView() {
   $('countyName').textContent = d.name;
   const path = [];
   if (state.province) path.push(state.province.name);
-  if (state.city) path.push(state.city.name);
-  $('countyPath').textContent = path.join(' · ') || '直辖区划';
+  if (state.city && (!state.province || state.city.adcode !== state.province.adcode)) {
+    path.push(state.city.name);
+  }
+  const isDirect = (state.province && d.adcode === state.province.adcode) || (state.city && d.adcode === state.city.adcode);
+  $('countyPath').textContent = isDirect ? '直辖区划' : (path.join(' · ') || '直辖区划');
 
   MapView.renderMini(state.city || state.province, d.name);
 
@@ -217,10 +220,12 @@ function cardFor(r) {
       ? '<div class="chips">' + r.tags.map(x => '<i>' + escapeHtml(x) + '</i>').join('') + '</div>' : '') +
     (r.notes ? '<p class="notes">' + escapeHtml(r.notes) + '</p>' : '') +
     (r.photos && r.photos.length
-      ? '<div class="photos">' + r.photos.slice(0, 4).map(u =>
-          '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">' +
-          '<img src="' + escapeHtml(u) + '" alt="" onerror="this.parentNode.style.display=\'none\'"></a>'
-        ).join('') + '</div>' : '') +
+      ? '<div class="photos">' + r.photos.slice(0, 4)
+          .filter(u => typeof u === 'string' && (u.trim().startsWith('http://') || u.trim().startsWith('https://')))
+          .map(u =>
+            '<a href="' + escapeHtml(u.trim()) + '" target="_blank" rel="noopener noreferrer">' +
+            '<img src="' + escapeHtml(u.trim()) + '" alt="" onerror="this.parentNode.style.display=\'none\'"></a>'
+          ).join('') + '</div>' : '') +
     '<div class="card-actions">' +
       '<button class="btn mini">编辑</button>' +
       '<button class="btn mini ghost">删除</button>' +
@@ -358,7 +363,9 @@ window.backToCityMap = () => { state.district = null; state.tab = 'all'; renderA
     const f = e.target;
     const name = f.recName.value.trim();
     if (!name) { toast('请填写名称'); f.recName.focus(); return; }
-    const photos = f.recPhotos.value.split('\n').map(s => s.trim()).filter(Boolean);
+    const photos = f.recPhotos.value.split('\n')
+      .map(s => s.trim())
+      .filter(s => s && (s.startsWith('http://') || s.startsWith('https://')));
     const data = {
       type: formType,
       name,
